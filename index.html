@@ -2245,23 +2245,13 @@ document.addEventListener('visibilitychange', () => {
   const lastRound = rounds.length > 0 ? rounds[rounds.length - 1] : null;
   const targetScore = isGin ? (match.rules?.targetScore || 100) : null;
   const winnerSet = new Set(match.winnerSeatIds || []);
-
-  // Collaborative round progress detection (disabled for Scrabble's freeform per-player turns)
   const mySeat = players.find((p) => p.claimedByUid && p.claimedByUid === state.currentUser.uid) || null;
-  const lastStandardRound = lastRound && lastRound.type === 'standard' ? lastRound : null;
-  const lastRoundNumber = rounds.length;
-  const pendingSeatsOnLastRound = !isScrabble && lastStandardRound
-    ? players.filter((p) => lastStandardRound.scores?.[p.seatId] === null || lastStandardRound.scores?.[p.seatId] === undefined)
-    : [];
-  const currentUserPendingLastRound = Boolean(
-    !isScrabble &&
-    !isFinished &&
-    lastStandardRound &&
-    mySeat &&
-    (lastStandardRound.scores?.[mySeat.seatId] === null || lastStandardRound.scores?.[mySeat.seatId] === undefined)
-  );
-  const displayRoundNum = lastStandardRound && pendingSeatsOnLastRound.length > 0 ? lastRoundNumber : rounds.length + 1;
-  const canLogNextHole = !isGolf || rounds.length < totalHoles;
+
+  const allGolfHolesFilled = isGolf && rounds.length >= totalHoles && players.length > 0 &&
+    players.every((p) =>
+      rounds.slice(0, totalHoles).every((r) => r.scores?.[p.seatId] !== null && r.scores?.[p.seatId] !== undefined)
+    );
+  const canLogMore = !isGolf || !allGolfHolesFilled;
 
   const ruleBadgeText = isGin
     ? `Playing to ${targetScore} pts`
@@ -2285,7 +2275,7 @@ document.addEventListener('visibilitychange', () => {
                 ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
                 : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
             }">
-              ${isFinished ? 'Finished' : isGolf ? `Hole ${Math.min(displayRoundNum, totalHoles)} of ${totalHoles}` : isScrabble ? 'In Progress' : `Round ${displayRoundNum}`}
+              ${isFinished ? 'Finished' : isGolf ? `${totalHoles}-Hole Match` : 'In Progress'}
             </span>
           </div>
           <p class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">${escapeHtml(ruleBadgeText)}</p>
@@ -2339,7 +2329,6 @@ document.addEventListener('visibilitychange', () => {
           const isWinner = isFinished && winnerSet.has(p.seatId);
           const isLeader = !isFinished && idx === 0 && (isGolf ? rounds.length > 0 : p.total > 0);
           const rawLast = lastRound ? lastRound.scores?.[p.seatId] : undefined;
-          const isPendingLast = !isScrabble && !isFinished && Boolean(lastStandardRound) && (rawLast === null || rawLast === undefined);
           const lastDelta = rawLast !== null && rawLast !== undefined ? Number(rawLast) : null;
           const pct = targetScore ? Math.min(100, Math.max(0, Math.round((p.total / targetScore) * 100))) : null;
           const deltaGood = isGolf ? (lastDelta !== null && lastDelta <= 0) : (lastDelta !== null && lastDelta > 0);
@@ -2361,11 +2350,7 @@ document.addEventListener('visibilitychange', () => {
                     </div>
                   </div>
                 </div>
-                ${isPendingLast ? `
-                  <span class="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
-                    ${unitLabelShort} ${lastRoundNumber} Pending
-                  </span>
-                ` : lastDelta !== null && (isGolf || lastDelta !== 0) ? `
+                ${lastDelta !== null && (isGolf || lastDelta !== 0) ? `
                   <span class="px-2 py-0.5 rounded-lg text-xs font-extrabold tabular-nums ${
                     deltaGood
                       ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
@@ -2395,27 +2380,11 @@ document.addEventListener('visibilitychange', () => {
       ${!isFinished ? `
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           ${canScore ? `
-            ${currentUserPendingLastRound ? `
-              <button id="match-log-my-pending-btn" class="flex-1 py-4 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base shadow-soft transition flex items-center justify-center gap-2">
-                <span>＋ Log Your ${unitLabel} ${lastRoundNumber} Score</span>
+            ${canLogMore ? `
+              <button id="match-log-round-btn" class="flex-1 py-4 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base shadow-soft transition flex items-center justify-center gap-2">
+                <span>＋ Log Points</span>
               </button>
-              ${canLogNextHole ? `
-                <button id="match-log-round-btn" class="py-4 px-5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-sm transition flex items-center justify-center gap-2">
-                  <span>Start ${unitLabel} ${rounds.length + 1}</span>
-                </button>
-              ` : ''}
-            ` : `
-              ${canLogNextHole ? `
-                <button id="match-log-round-btn" class="flex-1 py-4 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base shadow-soft transition flex items-center justify-center gap-2">
-                  <span>${isScrabble ? '＋ Log Points' : `＋ Log ${unitLabel} ${rounds.length + 1}`}</span>
-                </button>
-              ` : ''}
-              ${pendingSeatsOnLastRound.length > 0 ? `
-                <button id="match-fill-pending-btn" class="${canLogNextHole ? '' : 'flex-1'} py-4 px-5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-bold text-sm transition flex items-center justify-center gap-1.5">
-                  <span>✎ Fill ${unitLabel} ${lastRoundNumber} (${pendingSeatsOnLastRound.length} pending)</span>
-                </button>
-              ` : ''}
-            `}
+            ` : ''}
             ${isGolf && host && rounds.length >= totalHoles ? `
               <button id="match-golf-finish-btn" class="py-4 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base shadow-sm transition flex items-center justify-center gap-2">
                 <span>🏁 Finish &amp; Crown Winner</span>
@@ -2447,7 +2416,7 @@ document.addEventListener('visibilitychange', () => {
           <div class="p-8 text-center space-y-1">
             <div class="text-2xl">${isGolf ? '⛳' : '📝'}</div>
             <div class="font-bold text-sm text-slate-700 dark:text-slate-200">No ${unitLabelPlural} logged yet</div>
-            <p class="text-xs text-slate-400">Tap “${isScrabble ? 'Log Points' : `Log ${unitLabel} 1`}” above to start tallying scores with the number pad.</p>
+            <p class="text-xs text-slate-400">Tap “Log Points” above to start tallying scores with the number pad.</p>
           </div>
         ` : `
           <div class="overflow-x-auto">
@@ -2569,22 +2538,6 @@ document.addEventListener('visibilitychange', () => {
     lobbyAfterWinBtn.addEventListener('click', async () => {
       const updated = { ...state.currentRoom, status: 'lobby', activeMatch: null };
       await saveRoom(updated);
-    });
-  }
-
-  const logMyPendingBtn = document.getElementById('match-log-my-pending-btn');
-  if (logMyPendingBtn && lastStandardRound && mySeat) {
-    logMyPendingBtn.addEventListener('click', async () => {
-      await syncCurrentRoomNow({ silent: true });
-      openLogRoundModal(lastStandardRound, mySeat.seatId);
-    });
-  }
-
-  const fillPendingBtn = document.getElementById('match-fill-pending-btn');
-  if (fillPendingBtn && lastStandardRound && pendingSeatsOnLastRound.length > 0) {
-    fillPendingBtn.addEventListener('click', async () => {
-      await syncCurrentRoomNow({ silent: true });
-      openLogRoundModal(lastStandardRound, pendingSeatsOnLastRound[0].seatId);
     });
   }
 
@@ -3269,172 +3222,177 @@ document.addEventListener('visibilitychange', () => {
     }
 
     function buildEmojiPickerHtml(selectedAvatarIdOrEmoji, prefix = 'ep') {
-      const current = getAvatarObj(selectedAvatarIdOrEmoji);
-      const cats = ['All', 'Games', 'Animals', 'Faces', 'Food', 'Nature', 'Objects'];
-
-      return `
-        <div id="${prefix}-picker" class="space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <label class="block text-xs font-bold text-slate-600 dark:text-slate-300">Pick Your Game Piece</label>
-            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/70">
-              <span id="${prefix}-selected-preview" class="text-lg leading-none">${current.emoji}</span>
-              <span class="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">Selected</span>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <div class="relative flex-1 min-w-0">
-              <input
-                id="${prefix}-search"
-                type="text"
-                autocomplete="off"
-                placeholder="Search any emoji (dragon, pizza, crown)..."
-                class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            <button
-              type="button"
-              id="${prefix}-random-btn"
-              class="px-3.5 py-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold text-xs shrink-0 active:scale-95 transition"
-            >
-              🎲 Random
-            </button>
-          </div>
-
-          <div id="${prefix}-cats" class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            ${cats.map((c, idx) => `
-              <button
-                type="button"
-                data-ep-cat="${c}"
-                class="${prefix}-cat-btn px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 transition ${
-                  idx === 0
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }"
-              >${c}</button>
-            `).join('')}
-          </div>
-
-          <div id="${prefix}-grid" class="grid grid-cols-6 sm:grid-cols-7 gap-1.5 max-h-40 overflow-y-auto p-1.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80"></div>
+  const current = getAvatarObj(selectedAvatarIdOrEmoji);
+  const cats = ['All', 'Games', 'Animals', 'Faces', 'Food', 'Nature', 'Objects'];
+  return `
+    <div id="${prefix}-picker" class="space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300">Pick Your Game Piece</label>
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/80 shadow-xs">
+          <span class="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">Current:</span>
+          <span id="${prefix}-selected-preview" class="text-2xl leading-none">${current.emoji}</span>
         </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1 min-w-0">
+          <input
+            id="${prefix}-search"
+            type="text"
+            autocomplete="off"
+            placeholder="Search any emoji (dragon, pizza, crown)..."
+            class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <button
+          type="button"
+          id="${prefix}-random-btn"
+          class="px-3.5 py-2.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold text-xs shrink-0 active:scale-95 transition"
+        >
+          🎲 Random
+        </button>
+      </div>
+
+      <div id="${prefix}-cats" class="flex flex-wrap items-center gap-1.5">
+        ${cats.map((c, idx) => `
+          <button
+            type="button"
+            data-ep-cat="${c}"
+            class="${prefix}-cat-btn px-2.5 py-1 rounded-xl text-[11px] font-bold transition ${
+              idx === 0
+                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }"
+          >${c}</button>
+        `).join('')}
+      </div>
+
+      <div id="${prefix}-grid" class="grid grid-cols-5 sm:grid-cols-6 gap-2.5 max-h-60 overflow-y-auto p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80"></div>
+    </div>
+  `;
+}
+
+    function bindEmojiPickerEvents({ prefix = 'ep', initialValue, onSelect }) {
+  let selectedEmoji = getAvatarObj(initialValue).emoji;
+  let activeCategory = 'All';
+  let query = '';
+
+  const gridEl = document.getElementById(`${prefix}-grid`);
+  const previewEl = document.getElementById(`${prefix}-selected-preview`);
+  const searchEl = document.getElementById(`${prefix}-search`);
+  const randomBtn = document.getElementById(`${prefix}-random-btn`);
+  if (!gridEl) return;
+
+  const updateSelection = (emojiStr) => {
+    selectedEmoji = emojiStr;
+    if (previewEl) previewEl.textContent = emojiStr;
+    if (onSelect) onSelect(emojiStr);
+    renderGrid(true);
+  };
+
+  const renderGrid = (scrollToSelected = false) => {
+    const q = query.trim().toLowerCase();
+    const pool = state.emojiCatalog.length > 0 ? state.emojiCatalog : BUILTIN_EMOJI_CATALOG;
+    const filtered = pool.filter((item) => {
+      if (q) {
+        return item.emoji === query.trim() || item.name.includes(q);
+      }
+      if (activeCategory !== 'All') {
+        return item.cat === activeCategory;
+      }
+      return true;
+    });
+
+    const capped = filtered.slice(0, 120);
+    const rawTrim = query.trim();
+    const looksLikeEmoji = rawTrim && /\p{Extended_Pictographic}/u.test(rawTrim) && !capped.some((c) => c.emoji === rawTrim);
+
+    let html = '';
+    if (looksLikeEmoji) {
+      html += `
+        <button type="button" data-pick-emoji="${escapeHtml(rawTrim)}" class="${prefix}-emoji-btn col-span-full py-2 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border-2 border-indigo-500 text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center justify-center gap-2">
+          <span class="text-xl">${escapeHtml(rawTrim)}</span>
+          <span>Use this emoji</span>
+        </button>
       `;
     }
 
-    function bindEmojiPickerEvents({ prefix = 'ep', initialValue, onSelect }) {
-      let selectedEmoji = getAvatarObj(initialValue).emoji;
-      let activeCategory = 'All';
-      let query = '';
-
-      const gridEl = document.getElementById(`${prefix}-grid`);
-      const previewEl = document.getElementById(`${prefix}-selected-preview`);
-      const searchEl = document.getElementById(`${prefix}-search`);
-      const randomBtn = document.getElementById(`${prefix}-random-btn`);
-
-      if (!gridEl) return;
-
-      const updateSelection = (emojiStr) => {
-        selectedEmoji = emojiStr;
-        if (previewEl) previewEl.textContent = emojiStr;
-        if (onSelect) onSelect(emojiStr);
-        renderGrid();
-      };
-
-      const renderGrid = () => {
-        const q = query.trim().toLowerCase();
-        const pool = state.emojiCatalog.length > 0 ? state.emojiCatalog : BUILTIN_EMOJI_CATALOG;
-
-        const filtered = pool.filter((item) => {
-          if (q) {
-            return item.emoji === query.trim() || item.name.includes(q);
-          }
-          if (activeCategory !== 'All') {
-            return item.cat === activeCategory;
-          }
-          return true;
-        });
-
-        const capped = filtered.slice(0, 120);
-        const rawTrim = query.trim();
-        const looksLikeEmoji = rawTrim && /\p{Extended_Pictographic}/u.test(rawTrim) && !capped.some((c) => c.emoji === rawTrim);
-
-        let html = '';
-        if (looksLikeEmoji) {
-          html += `
-            <button type="button" data-pick-emoji="${escapeHtml(rawTrim)}" class="${prefix}-emoji-btn col-span-full py-2 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border-2 border-indigo-500 text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center justify-center gap-2">
-              <span class="text-xl">${escapeHtml(rawTrim)}</span>
-              <span>Use this emoji</span>
-            </button>
-          `;
-        }
-
-        if (capped.length === 0 && !looksLikeEmoji) {
-          html = `<div class="col-span-full py-6 text-center text-xs text-slate-400">No emojis matched "${escapeHtml(query)}". Try another word or paste any emoji!</div>`;
-        } else {
-          html += capped.map((item) => {
-            const isSel = item.emoji === selectedEmoji;
-            return `
-              <button
-                type="button"
-                data-pick-emoji="${escapeHtml(item.emoji)}"
-                title="${escapeHtml(item.name)}"
-                class="${prefix}-emoji-btn h-10 rounded-xl flex items-center justify-center text-xl border-2 transition ${
-                  isSel
-                    ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/70 scale-105'
-                    : 'border-transparent hover:border-slate-300 dark:hover:border-slate-600 hover:bg-white dark:hover:bg-slate-800'
-                }"
-              >
-                ${item.emoji}
-              </button>
-            `;
-          }).join('');
-        }
-
-        if (filtered.length > 120) {
-          html += `<div class="col-span-full pt-1 text-center text-[10px] font-semibold text-slate-400">Showing 120 of ${filtered.length} emojis — type in search to find any emoji!</div>`;
-        }
-
-        gridEl.innerHTML = html;
-
-        gridEl.querySelectorAll(`.${prefix}-emoji-btn`).forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const em = btn.getAttribute('data-pick-emoji');
-            if (em) updateSelection(em);
-          });
-        });
-      };
-
-      if (searchEl) {
-        searchEl.addEventListener('input', (e) => {
-          query = e.target.value;
-          renderGrid();
-        });
-      }
-
-      if (randomBtn) {
-        randomBtn.addEventListener('click', () => {
-          const rand = pickRandomEmoji();
-          updateSelection(rand);
-          showToast(`Random piece picked: ${rand}`, 'info');
-        });
-      }
-
-      document.querySelectorAll(`.${prefix}-cat-btn`).forEach((btn) => {
-        btn.addEventListener('click', () => {
-          activeCategory = btn.getAttribute('data-ep-cat');
-          document.querySelectorAll(`.${prefix}-cat-btn`).forEach((b) => {
-            const act = b.getAttribute('data-ep-cat') === activeCategory;
-            b.className = `${prefix}-cat-btn px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 transition ${
-              act
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`;
-          });
-          renderGrid();
-        });
-      });
-
-      renderGrid();
+    if (capped.length === 0 && !looksLikeEmoji) {
+      html = `<div class="col-span-full py-6 text-center text-xs text-slate-400">No emojis matched "${escapeHtml(query)}". Try another word or paste any emoji!</div>`;
+    } else {
+      html += capped.map((item) => {
+        const isSel = item.emoji === selectedEmoji;
+        return `
+          <button
+            type="button"
+            data-pick-emoji="${escapeHtml(item.emoji)}"
+            data-selected-piece="${isSel ? 'true' : 'false'}"
+            title="${escapeHtml(item.name)}"
+            class="${prefix}-emoji-btn h-11 rounded-2xl flex items-center justify-center text-2xl border-2 transition ${
+              isSel
+                ? 'border-indigo-600 dark:border-indigo-400 bg-indigo-100 dark:bg-indigo-900/70 ring-2 ring-indigo-500/30 shadow-sm'
+                : 'border-transparent bg-white/70 dark:bg-slate-900/40 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-white dark:hover:bg-slate-800'
+            }"
+          >
+            ${item.emoji}
+          </button>
+        `;
+      }).join('');
     }
+
+    if (filtered.length > 120) {
+      html += `<div class="col-span-full pt-1 text-center text-[10px] font-semibold text-slate-400">Showing 120 of ${filtered.length} emojis — type in search to find any emoji!</div>`;
+    }
+
+    gridEl.innerHTML = html;
+
+    gridEl.querySelectorAll(`.${prefix}-emoji-btn`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const em = btn.getAttribute('data-pick-emoji');
+        if (em) updateSelection(em);
+      });
+    });
+
+    if (scrollToSelected) {
+      const selBtn = gridEl.querySelector('[data-selected-piece="true"]');
+      if (selBtn) {
+        selBtn.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  };
+
+  if (searchEl) {
+    searchEl.addEventListener('input', (e) => {
+      query = e.target.value;
+      renderGrid(false);
+    });
+  }
+
+  if (randomBtn) {
+    randomBtn.addEventListener('click', () => {
+      const rand = pickRandomEmoji();
+      updateSelection(rand);
+      showToast(`Random piece picked: ${rand}`, 'info');
+    });
+  }
+
+  document.querySelectorAll(`.${prefix}-cat-btn`).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeCategory = btn.getAttribute('data-ep-cat');
+      document.querySelectorAll(`.${prefix}-cat-btn`).forEach((b) => {
+        const act = b.getAttribute('data-ep-cat') === activeCategory;
+        b.className = `${prefix}-cat-btn px-2.5 py-1 rounded-xl text-[11px] font-bold transition ${
+          act
+            ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+        }`;
+      });
+      renderGrid(false);
+    });
+  });
+
+  renderGrid(true);
+}
 
     // =========================================================================
     // 11. MODALS (IDENTITY, GAME DETAILS, RULES, LOG ROUND, SCRABBLE OUT, ETC.)
@@ -4431,7 +4389,8 @@ function openJoinOrCreateIdentityModal({ mode = 'create', targetRoom = null, pro
     }
 
     // MODAL 6: LOG OR EDIT ROUND (Tactile Number Pad + Smart Collaborative Merge)
-    function openLogRoundModal(existingRound = null, focusSeatId = null) {
+    // MODAL 6: LOG POINTS OR EDIT ROW (Tactile Number Pad + Per-Player Slotting)
+function openLogRoundModal(existingRound = null, focusSeatId = null) {
   const room = state.currentRoom;
   const match = room?.activeMatch;
   if (!room || !match) return;
@@ -4484,7 +4443,7 @@ function openJoinOrCreateIdentityModal({ mode = 'create', targetRoom = null, pro
               ${escapeHtml(match.gameName)}
             </span>
             <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">
-              ${isEdit ? `${unitLabel} ${roundNumber} Scores` : isScrabble ? 'Log Points' : `Log ${unitLabel} ${roundNumber}`}
+              ${isEdit ? `${unitLabel} ${roundNumber} Scores` : 'Log Points'}
             </h2>
           </div>
           <button type="button" id="lr-close-btn" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold text-sm">✕</button>
@@ -4498,7 +4457,7 @@ function openJoinOrCreateIdentityModal({ mode = 'create', targetRoom = null, pro
             const expr = exprMap[p.seatId] || '';
             const evalVal = expr ? evaluateScoreExpression(expr) : null;
             const hasExprOps = /[+−×]/.test(expr.slice(1));
-            const statusText = isScrabble && !isEdit
+            const statusText = !isEdit
               ? (isActive ? 'Entering points' : !expr ? 'Tap to enter' : 'Ready')
               : (isActive ? 'Entering score' : !expr ? 'Pending' : 'Entered');
             return `
@@ -4641,7 +4600,7 @@ function openJoinOrCreateIdentityModal({ mode = 'create', targetRoom = null, pro
 
       const anyEntered = Object.values(enteredMap).some((v) => v !== null);
       if (!isEdit && !anyEntered) {
-        showToast(`Enter at least one score on the number pad (even 0) to log this ${unitLabel.toLowerCase()}.`, 'warning');
+        showToast('Enter at least one score on the number pad (even 0) to log points.', 'warning');
         return;
       }
 
@@ -4652,16 +4611,23 @@ function openJoinOrCreateIdentityModal({ mode = 'create', targetRoom = null, pro
 
       const updated = JSON.parse(JSON.stringify(latestRoom));
       const latestRounds = updated.activeMatch.rounds || [];
-      let targetRoundIndex = -1;
+      const totalHoles = isGolf ? Math.max(1, parseInt(updated.activeMatch.rules?.totalHoles, 10) || 9) : null;
+      let loggedCount = 0;
 
-      if (isScrabble && !isEdit) {
-        // Per-player turn slotting: never overwrites another player's score
+      if (!isEdit) {
+        // Per-player slotting for Scrabble, Gin Rummy, and Golf (never overwrites another player's score)
         const seatsToLog = players.filter((p) => touchedSeats.has(p.seatId) && enteredMap[p.seatId] !== null);
+        const skippedGolfNames = [];
+
         seatsToLog.forEach((p) => {
           let openRound = latestRounds.find(
             (r) => r.type === 'standard' && (r.scores?.[p.seatId] === null || r.scores?.[p.seatId] === undefined)
           );
           if (!openRound) {
+            if (isGolf && latestRounds.length >= totalHoles) {
+              skippedGolfNames.push(p.name);
+              return;
+            }
             const blankScores = {};
             players.forEach((pl) => { blankScores[pl.seatId] = null; });
             openRound = {
@@ -4676,17 +4642,16 @@ function openJoinOrCreateIdentityModal({ mode = 'create', targetRoom = null, pro
           }
           openRound.scores[p.seatId] = enteredMap[p.seatId];
           if (noteTouched && noteText.trim()) openRound.note = noteText.trim();
+          loggedCount += 1;
         });
-      } else {
-        if (isEdit) {
-          targetRoundIndex = latestRounds.findIndex((r) => r.roundId === existingRound.roundId);
-        } else if (
-          latestRounds.length >= roundNumber &&
-          latestRounds[roundNumber - 1]?.type === 'standard'
-        ) {
-          targetRoundIndex = roundNumber - 1;
-        }
 
+        if (loggedCount === 0 && skippedGolfNames.length > 0) {
+          showToast(`${skippedGolfNames.join(', ')} already logged all ${totalHoles} holes.`, 'warning');
+          return;
+        }
+      } else {
+        // Editing an existing specific row
+        const targetRoundIndex = latestRounds.findIndex((r) => r.roundId === existingRound.roundId);
         if (targetRoundIndex !== -1) {
           const target = latestRounds[targetRoundIndex];
           const mergedScores = { ...(target.scores || {}) };
@@ -4699,19 +4664,6 @@ function openJoinOrCreateIdentityModal({ mode = 'create', targetRoom = null, pro
             note: noteTouched ? noteText.trim() : (target.note || ''),
             editedBy: state.currentUser.name || 'Player',
           };
-        } else {
-          const newScores = {};
-          players.forEach((p) => {
-            newScores[p.seatId] = enteredMap[p.seatId];
-          });
-          latestRounds.push({
-            roundId: generateId('rnd'),
-            type: 'standard',
-            scores: newScores,
-            note: noteText.trim(),
-            loggedBy: state.currentUser.name || 'Player',
-            createdAt: Date.now(),
-          });
         }
       }
 
@@ -4729,11 +4681,11 @@ function openJoinOrCreateIdentityModal({ mode = 'create', targetRoom = null, pro
       }
 
       if (updated.activeMatch.gameId === 'golf') {
-        const totalHoles = Math.max(1, parseInt(updated.activeMatch.rules?.totalHoles, 10) || 9);
         if (latestRounds.length >= totalHoles) {
-          const finalHole = latestRounds[totalHoles - 1];
-          const allFilled = (updated.players || []).every(
-            (p) => finalHole?.scores?.[p.seatId] !== null && finalHole?.scores?.[p.seatId] !== undefined
+          const allFilled = (updated.players || []).every((p) =>
+            latestRounds.slice(0, totalHoles).every(
+              (r) => r?.scores?.[p.seatId] !== null && r?.scores?.[p.seatId] !== undefined
+            )
           );
           if (allFilled) {
             await finalizeMatch(updated);
@@ -4744,11 +4696,7 @@ function openJoinOrCreateIdentityModal({ mode = 'create', targetRoom = null, pro
 
       await saveRoom(updated);
       showToast(
-        isScrabble && !isEdit
-          ? 'Points logged!'
-          : targetRoundIndex !== -1
-          ? `${unitLabel} ${roundNumber} updated!`
-          : `${unitLabel} ${roundNumber} logged!`,
+        isEdit ? `${unitLabel} ${roundNumber} updated!` : 'Points logged!',
         'success'
       );
     };
