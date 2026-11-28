@@ -10,7 +10,7 @@
  * ============================================================================
  */
 
-const CACHE_NAME = 'game-board-v5';
+const CACHE_NAME = 'game-board-v6';
 const ASSETS = [
   './',
   './index.html',
